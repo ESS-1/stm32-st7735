@@ -5,6 +5,10 @@
 #include "string.h"
 #include "st7735_config.h"
 
+#ifndef ST7735_GRAM_HEIGHT
+#define ST7735_GRAM_HEIGHT 162
+#endif
+
 #define STACK_BUFFER_SIZE_PX 32 // 32 pixels * 2 bytes = 64 bytes on stack
 
 // based on Adafruit ST7735 library for Arduino
@@ -454,5 +458,115 @@ void ST7735_Batch_Draw(const uint16_t* data, size_t data_size_pixels)
 
 void ST7735_Batch_End(void)
 {
+    ST7735_Unselect();
+}
+
+static bool ST7735_CalcScrollParams(uint16_t scroll_start, uint16_t scroll_end,
+                                    uint16_t* tfa, uint16_t* vsa, uint16_t* bfa, bool* inverted) {
+    const bool is_mv = (ST7735_ROTATION & ST7735_MADCTL_MV) != 0;
+    const bool is_my = (ST7735_ROTATION & ST7735_MADCTL_MY) != 0;
+    const bool is_ml = (ST7735_ROTATION & ST7735_MADCTL_ML) != 0;
+
+    const uint16_t axis_len    = is_mv ? ST7735_WIDTH  : ST7735_HEIGHT;
+    const uint16_t axis_offset = is_mv ? ST7735_XSTART : ST7735_YSTART;
+
+    if (axis_len == 0 || scroll_start >= axis_len) {
+        return false;
+    }
+    if (scroll_end >= axis_len) {
+        scroll_end = axis_len - 1;
+    }
+    if (scroll_start > scroll_end) {
+        return false;
+    }
+    if ((uint32_t)axis_offset + scroll_end >= ST7735_GRAM_HEIGHT) {
+        return false;
+    }
+
+    const uint16_t local_vsa = scroll_end - scroll_start + 1;
+    const bool local_inverted = (is_my != is_ml);
+    uint16_t local_tfa, local_bfa;
+
+    if (!local_inverted) {
+        local_tfa = axis_offset + scroll_start;
+        local_bfa = ST7735_GRAM_HEIGHT - local_tfa - local_vsa;
+    } else {
+        local_bfa = axis_offset + scroll_start;
+        local_tfa = ST7735_GRAM_HEIGHT - local_bfa - local_vsa;
+    }
+
+    if (tfa)      *tfa      = local_tfa;
+    if (vsa)      *vsa      = local_vsa;
+    if (bfa)      *bfa      = local_bfa;
+    if (inverted) *inverted = local_inverted;
+    return true;
+}
+
+void ST7735_SetScrollArea(uint16_t scroll_start, uint16_t scroll_end) {
+    uint16_t tfa, vsa, bfa;
+    if (!ST7735_CalcScrollParams(scroll_start, scroll_end, &tfa, &vsa, &bfa, NULL)) {
+        return;
+    }
+
+    uint8_t scrlar_data[] = {
+        (uint8_t)(tfa >> 8), (uint8_t)(tfa & 0xFF),
+        (uint8_t)(vsa >> 8), (uint8_t)(vsa & 0xFF),
+        (uint8_t)(bfa >> 8), (uint8_t)(bfa & 0xFF),
+    };
+    uint8_t vscsad_data[] = {
+        (uint8_t)(tfa >> 8), (uint8_t)(tfa & 0xFF),
+    };
+
+    ST7735_Select();
+    ST7735_WriteCommand(ST7735_SCRLAR);
+    ST7735_WriteData(scrlar_data, sizeof(scrlar_data));
+    ST7735_WriteCommand(ST7735_VSCSAD);
+    ST7735_WriteData(vscsad_data, sizeof(vscsad_data));
+    ST7735_Unselect();
+}
+
+void ST7735_SetScrollPosition(uint16_t scroll_start, uint16_t scroll_end, int16_t offset) {
+    uint16_t tfa, vsa;
+    bool inverted;
+    if (!ST7735_CalcScrollParams(scroll_start, scroll_end, &tfa, &vsa, NULL, &inverted)) {
+        return;
+    }
+
+    int32_t pos = offset % (int32_t)vsa;
+    if (pos < 0) {
+        pos += (int32_t)vsa;
+    }
+
+    uint16_t vsp;
+    if (!inverted) {
+        vsp = tfa + (uint16_t)pos;
+    } else {
+        vsp = tfa + (uint16_t)((pos == 0) ? 0 : (vsa - (uint16_t)pos));
+    }
+
+    uint8_t data[] = {
+        (uint8_t)(vsp >> 8), (uint8_t)(vsp & 0xFF),
+    };
+
+    ST7735_Select();
+    ST7735_WriteCommand(ST7735_VSCSAD);
+    ST7735_WriteData(data, sizeof(data));
+    ST7735_Unselect();
+}
+
+void ST7735_ResetScroll(void) {
+    uint8_t scrlar_data[] = {
+        0x00, 0x00,
+        (uint8_t)(ST7735_GRAM_HEIGHT >> 8), (uint8_t)(ST7735_GRAM_HEIGHT & 0xFF),
+        0x00, 0x00,
+    };
+    uint8_t vscsad_data[] = { 0x00, 0x00 };
+
+    ST7735_Select();
+    ST7735_WriteCommand(ST7735_SCRLAR);
+    ST7735_WriteData(scrlar_data, sizeof(scrlar_data));
+    ST7735_WriteCommand(ST7735_VSCSAD);
+    ST7735_WriteData(vscsad_data, sizeof(vscsad_data));
+    ST7735_WriteCommand(ST7735_NORON);
     ST7735_Unselect();
 }

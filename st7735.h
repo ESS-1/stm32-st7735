@@ -36,8 +36,10 @@
 #define ST7735_RAMRD   0x2E
 
 #define ST7735_PTLAR   0x30
+#define ST7735_SCRLAR  0x33
 #define ST7735_COLMOD  0x3A
 #define ST7735_MADCTL  0x36
+#define ST7735_VSCSAD  0x37
 
 #define ST7735_FRMCTR1 0xB1
 #define ST7735_FRMCTR2 0xB2
@@ -115,6 +117,10 @@ void ST7735_SetGamma(GammaDef gamma);
 void ST7735_Batch_Begin(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
 void ST7735_Batch_Draw(const uint16_t* data, size_t data_size);
 void ST7735_Batch_End();
+
+void ST7735_SetScrollArea(uint16_t scroll_start, uint16_t scroll_end);
+void ST7735_SetScrollPosition(uint16_t scroll_start, uint16_t scroll_end, int16_t offset);
+void ST7735_ResetScroll(void);
 
 #ifdef __cplusplus
 }
